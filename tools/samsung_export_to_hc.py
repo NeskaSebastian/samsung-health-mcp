@@ -42,7 +42,7 @@ for r in rows("step_daily_trend"):
     if f(r["distance"]): out["distance"].append({"meters": f(r["distance"]), "start_time": s, "end_time": e})
     if f(r["calorie"]): out["active_calories"].append({"calories": f(r["calorie"]), "start_time": s, "end_time": e})
 P = "com.samsung.health.exercise."
-TYPES = {"1001": "walking", "1002": "running"}  # verified Samsung codes; others kept as code
+TYPES = {"1001": "walking", "1002": "running", "15003": "biking_stationary"}  # 1001/1002 per Samsung docs; 15003 confirmed by user; others kept as code
 for r in rows("shealth.exercise.2"):
     off = r[P + "time_offset"]; code = r[P + "exercise_type"]
     rec = {"type": TYPES.get(code, f"samsung_{code}"),
