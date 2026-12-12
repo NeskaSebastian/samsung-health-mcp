@@ -1,0 +1,13 @@
+name = "samsung-health-mcp"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+[observability]
+enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "samsung-health"
+database_id = "132f6ad2-f946-4556-9e25-07fd6a8f3e9c"
