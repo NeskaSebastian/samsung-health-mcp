@@ -35,6 +35,17 @@ function recordKey(r) {
   return r.metadata?.id ? `id:${r.metadata.id}` : `t:${recordTime(r)}|${r.end_time ?? ""}`;
 }
 
+/** Typ z listy usunięć w postaci klucza paczki (np. "weight", "heart_rate").
+ *  Akceptuje też inne zapisy: "WEIGHT", "Weight", "WeightRecord", "HeartRate", "heart-rate". */
+export function normalizeType(t) {
+  return String(t)
+    .trim()
+    .replace(/Record$/, "")
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .replace(/[\s-]+/g, "_")
+    .toLowerCase();
+}
+
 function slim(r) {
   if (!r.metadata) return r;
   const { metadata, ...rest } = r;
@@ -70,10 +81,10 @@ export class D1Store {
       }
       counts[type] = n;
     }
+    const deletions = [];
     if (Array.isArray(payload.deleted)) {
-      const del = this.db.prepare(`DELETE FROM records WHERE type = ?1 AND rkey = ?2`);
       for (const d of payload.deleted) {
-        if (d?.type && d?.id) stmts.push(del.bind(String(d.type), `id:${d.id}`));
+        if (d?.type && d?.id) deletions.push({ rawType: String(d.type), type: normalizeType(d.type), id: String(d.id) });
       }
       counts.deleted = payload.deleted.length;
     }
@@ -89,6 +100,19 @@ export class D1Store {
     if (payload.timezone) stmts.push(setMeta.bind("timezone", String(payload.timezone)));
 
     for (let i = 0; i < stmts.length; i += 400) await this.db.batch(stmts.slice(i, i + 400));
+
+    // Usunięcia osobno, po zapisach, żeby wiedzieć, ile rekordów faktycznie usunięto.
+    if (deletions.length) {
+      const del = this.db.prepare(`DELETE FROM records WHERE type = ?1 AND rkey = ?2`);
+      let removed = 0;
+      for (let i = 0; i < deletions.length; i += 400) {
+        const res = await this.db.batch(deletions.slice(i, i + 400).map((d) => del.bind(d.type, `id:${d.id}`)));
+        removed += res.reduce((sum, r) => sum + (r.meta?.changes ?? 0), 0);
+      }
+      counts.deletedRemoved = removed;
+      // Do logów: co przyszło (pierwsze 50), żeby dało się sprawdzić format z HC Webhook.
+      counts.deletedItems = deletions.slice(0, 50).map((d) => ({ type: d.rawType, id: d.id }));
+    }
     return counts;
   }
 

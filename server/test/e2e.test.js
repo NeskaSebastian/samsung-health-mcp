@@ -127,6 +127,14 @@ test("HC Webhook payload -> MCP tools", async () => {
   const ov2 = await call("get_health_overview", { days: 7 });
   assert.equal(ov2.weight.latestKg, 122.7);
 
+  // usunięcie z innym zapisem typu (np. nazwa enuma) też działa, a odpowiedź mówi, co usunięto
+  const delRes = await post("/ingest", { timestamp: "x", deleted: [{ type: "WEIGHT", id: "w-old" }, { type: "BodyFat", id: "bf1" }] }, { Authorization: `Bearer ${SECRET}` });
+  const delBody = await delRes.json();
+  assert.equal(delBody.counts.deletedRemoved, 2);
+  assert.deepEqual(delBody.counts.deletedItems, [{ type: "WEIGHT", id: "w-old" }, { type: "BodyFat", id: "bf1" }]);
+  const ov3 = await call("get_health_overview", { days: 7 });
+  assert.equal(ov3.weight, null);
+
   const raw = await call("get_raw_records", { type: "exercise" });
   assert.equal(raw.total, 2);
   await client.close();
