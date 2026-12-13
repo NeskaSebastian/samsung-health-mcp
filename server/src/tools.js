@@ -65,13 +65,27 @@ function groupByDate(records) {
   return m;
 }
 
+/** Z rekordów o tym samym początku przedziału zostawia ten z najpóźniejszym końcem.
+ *  HC Webhook wysyła w ciągu dnia narastające sumy (00:00 → chwila synchronizacji); starsze
+ *  zapisy w bazie mają osobne klucze, więc bez tego kroki z każdej synchronizacji by się sumowały.
+ *  Rozłączne przedziały (np. godzinowe) mają różne początki i dalej się sumują. */
+export function latestPerStart(records) {
+  const best = new Map();
+  for (const r of records) {
+    const k = recordTime(r) ?? "";
+    const cur = best.get(k);
+    if (!cur || String(r.end_time ?? "") > String(cur.end_time ?? "")) best.set(k, r);
+  }
+  return [...best.values()];
+}
+
 // ---- przetwarzanie poszczególnych typów ----
 
 async function dailyActivity(store, r) {
-  const steps = groupByDate((await store.list("steps", r.from, r.to)));
-  const dist = groupByDate((await store.list("distance", r.from, r.to)));
-  const active = groupByDate((await store.list("active_calories", r.from, r.to)));
-  const total = groupByDate((await store.list("total_calories", r.from, r.to)));
+  const steps = groupByDate(latestPerStart(await store.list("steps", r.from, r.to)));
+  const dist = groupByDate(latestPerStart(await store.list("distance", r.from, r.to)));
+  const active = groupByDate(latestPerStart(await store.list("active_calories", r.from, r.to)));
+  const total = groupByDate(latestPerStart(await store.list("total_calories", r.from, r.to)));
   const hr = groupByDate((await store.list("heart_rate", r.from, r.to)));
   const rhr = groupByDate((await store.list("resting_heart_rate", r.from, r.to)));
   const dates = [...new Set([...steps.keys(), ...dist.keys(), ...active.keys(), ...total.keys(), ...hr.keys()])].sort();

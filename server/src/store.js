@@ -31,8 +31,15 @@ export function recordDate(r) {
   return t ? String(t).slice(0, 10) : null;
 }
 
-function recordKey(r) {
-  return r.metadata?.id ? `id:${r.metadata.id}` : `t:${recordTime(r)}|${r.end_time ?? ""}`;
+// Agregaty narastające: HC Webhook przy każdej synchronizacji wysyła sumę dnia od 00:00 do chwili
+// wysyłki (ten sam start_time, coraz późniejszy end_time). Kluczem jest sam początek przedziału,
+// więc nowsza suma zastępuje starszą zamiast się do niej dodawać.
+export const CUMULATIVE_TYPES = new Set(["steps", "distance", "active_calories", "total_calories", "floors_climbed", "elevation_gained", "wheelchair_pushes"]);
+
+function recordKey(type, r) {
+  if (r.metadata?.id) return `id:${r.metadata.id}`;
+  if (CUMULATIVE_TYPES.has(type)) return `t:${recordTime(r)}`;
+  return `t:${recordTime(r)}|${r.end_time ?? ""}`;
 }
 
 function slim(r) {
@@ -65,7 +72,7 @@ export class D1Store {
         const t = recordTime(r);
         const ts = Date.parse(t);
         if (!t || Number.isNaN(ts)) continue;
-        stmts.push(upsert.bind(type, recordKey(r), recordDate(r), ts, JSON.stringify(slim(r))));
+        stmts.push(upsert.bind(type, recordKey(type, r), recordDate(r), ts, JSON.stringify(slim(r))));
         n++;
       }
       counts[type] = n;

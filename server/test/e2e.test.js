@@ -127,6 +127,33 @@ test("HC Webhook payload -> MCP tools", async () => {
   const ov2 = await call("get_health_overview", { days: 7 });
   assert.equal(ov2.weight.latestKg, 122.7);
 
+  // narastające sumy dnia z kolejnych synchronizacji (ten sam start, coraz późniejszy koniec)
+  const sync = (count, meters, kcal, hhmm) => post("/ingest", {
+    timestamp: "x", app_version: "2.4.0", timezone: "Europe/Warsaw",
+    steps: [{ count, start_time: at(3, "00:00"), end_time: at(3, hhmm) }],
+    distance: [{ meters, start_time: at(3, "00:00"), end_time: at(3, hhmm) }],
+    active_calories: [{ calories: kcal, start_time: at(3, "00:00"), end_time: at(3, hhmm) }],
+  }, { Authorization: `Bearer ${SECRET}` });
+  await sync(25, 41, 2, "09:19");
+  await sync(1951, 2188, 150, "14:21");
+  await sync(2425, 2239, 180, "17:24");
+  let cum = await call("get_daily_activity", { from: day(3), to: day(3) });
+  assert.equal(cum.days[0].steps, 2425);
+  assert.equal(cum.days[0].distanceKm, 2.24);
+  assert.equal(cum.days[0].activeKcal, 180);
+  // po północy przychodzi pełna suma dnia (00:00 → 00:00 następnego dnia)
+  await post("/ingest", { timestamp: "x", app_version: "2.4.0", timezone: "Europe/Warsaw",
+    steps: [{ count: 8100, start_time: at(3, "00:00"), end_time: at(2, "00:00") }] }, { Authorization: `Bearer ${SECRET}` });
+  cum = await call("get_daily_activity", { from: day(3), to: day(3) });
+  assert.equal(cum.days[0].steps, 8100);
+  // starsze zapisy z osobnymi kluczami (sprzed poprawki) też nie są sumowane
+  const { latestPerStart } = await import("../src/tools.js");
+  assert.deepEqual(latestPerStart([
+    { count: 25, start_time: "2026-12-13T00:00:00+01:00", end_time: "2026-12-13T09:19:58+01:00" },
+    { count: 2425, start_time: "2026-12-13T00:00:00+01:00", end_time: "2026-12-13T17:24:46+01:00" },
+    { count: 2129, start_time: "2026-12-13T00:00:00+01:00", end_time: "2026-12-13T15:24:23+01:00" },
+  ]).map((x) => x.count), [2425]);
+
   const raw = await call("get_raw_records", { type: "exercise" });
   assert.equal(raw.total, 2);
   await client.close();
